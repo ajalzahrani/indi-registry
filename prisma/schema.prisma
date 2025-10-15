@@ -1,0 +1,267 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String      @id @default(uuid())
+  name         String
+  email        String      @unique
+  username     String      @unique
+  password     String
+  departmentId String?
+  createdAt    DateTime    @default(now())
+  roleId       String
+  department   Department? @relation(fields: [departmentId], references: [id])
+  role         Role        @relation(fields: [roleId], references: [id])
+
+  // Notification relations
+  notificationPreferences NotificationPreference[]
+  notifications           Notification[]
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  users       User[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique // e.g., "manage:occurrences", "view:dashboard"
+  name        String
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+model Department {
+  id    String @id @default(uuid())
+  name  String @unique
+  users User[]
+}
+
+model Patient {
+  id          String     @id @default(cuid())
+  mrn         String     @unique
+  name        String
+  age         Int
+  gender      String
+  contactInfo String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  registries  Registry[]
+  relatives   Relative[]
+}
+
+model Relative {
+  id              String   @id @default(cuid())
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  patientId       String
+  relativeName    String
+  relation        String
+  relativeContact String
+  createdAt       DateTime @default(now())
+}
+
+model Disease {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  description String
+  registries  Registry[]
+}
+
+model Registry {
+  id           String    @id @default(cuid())
+  patient      Patient   @relation(fields: [patientId], references: [id])
+  patientId    String
+  disease      Disease   @relation(fields: [diseaseId], references: [id])
+  diseaseId    String
+  contacted    Boolean   @default(false)
+  contactDate  DateTime?
+  isClosed     Boolean   @default(false)
+  closedAt     DateTime?
+  closedBy     User?     @relation("ClosedBy", fields: [closedById], references: [id])
+  closedById   String?
+  registeredBy User      @relation("RegisteredBy", fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  createdAt    DateTime  @default(now())
+
+  comments RegistryComment[]
+  updates  RegistryUpdate[]
+
+  @@index([patientId])
+  @@index([diseaseId])
+  @@index([userId])
+  @@index([closedById])
+}
+
+model RegistryUpdate {
+  id         String     @id @default(cuid())
+  registry   Registry   @relation(fields: [registryId], references: [id])
+  registryId String
+  type       UpdateType
+  updatedBy  User       @relation(fields: [userId], references: [id])
+  userId     String
+  details    String?
+  createdAt  DateTime   @default(now())
+
+  @@index([registryId])
+  @@index([userId])
+}
+
+enum UpdateType {
+  CONTACT_STATUS_CHANGED
+  COMMENT_ADDED
+  RELATIVE_ADDED
+  REGISTRY_CLOSED
+  REGISTRY_REOPENED
+}
+
+model RegistryComment {
+  id         String   @id @default(cuid())
+  registry   Registry @relation(fields: [registryId], references: [id])
+  registryId String
+  comment    String
+  createdBy  User     @relation(fields: [userId], references: [id])
+  userId     String
+  createdAt  DateTime @default(now())
+
+  @@index([registryId])
+  @@index([userId])
+}
+
+model Employee {
+  id            String    @id @default(uuid())
+  employeeNo    String
+  firstName     String
+  secondName    String?
+  thirdName     String?
+  lastName      String
+  gender        String    @default("Male") // Male - female
+  dob           DateTime?
+  citizenship   String // Civilian - Foreigner
+  nationalityId String
+  noriqama      String // NationNo or IqamaNo
+  mrn           String?
+  unitId        String?
+  rankId        String?
+  jobTitleId    String?
+  sponsorId     String?
+  pictureLink   String?
+  cardExpiryAt  DateTime
+  lastRenewalAt DateTime?
+  isActive      Boolean   @default(true)
+
+  // relations
+  nationality Nationality @relation(fields: [nationalityId], references: [id])
+  unit        Unit?       @relation(fields: [unitId], references: [id])
+  rank        Rank?       @relation(fields: [rankId], references: [id])
+  sponsor     Sponsor?    @relation(fields: [sponsorId], references: [id])
+  jobTitle    JobTitle?   @relation(fields: [jobTitleId], references: [id])
+}
+
+model Nationality {
+  id       String     @id @default(uuid())
+  nameEn   String?
+  nameAr   String     @unique
+  employee Employee[]
+}
+
+model Unit {
+  id       String     @id @default(uuid())
+  nameEn   String?
+  nameAr   String     @unique
+  employee Employee[]
+}
+
+model Rank {
+  id       String     @id @default(uuid())
+  nameEn   String?
+  nameAr   String     @unique
+  employee Employee[]
+}
+
+model Sponsor {
+  id       String     @id @default(uuid())
+  nameEn   String?
+  nameAr   String     @unique
+  employee Employee[]
+}
+
+model JobTitle {
+  id       String     @id @default(uuid())
+  nameEn   String?
+  nameAr   String     @unique
+  employee Employee[]
+}
+
+// Notification settings per user
+model NotificationPreference {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  enabled        Boolean  @default(true)
+  channel        NotificationChannel
+  severityLevels String[] // Array of severity IDs the user wants to be notified about
+  incidents  String[] // Array of incident IDs the user wants to be notified about
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum NotificationChannel {
+  EMAIL
+  MOBILE
+  BOTH
+}
+
+// Sent notifications log
+model Notification {
+  id           String               @id @default(uuid())
+  userId       String
+  user         User                 @relation(fields: [userId], references: [id])
+  title        String
+  message      String
+  type         NotificationType
+  channel      NotificationChannel
+  read         Boolean              @default(false)
+  referenceIds String[]             // Store IDs of related entities (occurrences, referrals)
+  createdAt    DateTime             @default(now())
+  metadata     Json?                // Additional context data
+}
+
+enum NotificationType {
+  OCCURRENCE_CREATED
+  OCCURRENCE_UPDATED
+  HIGH_SEVERITY
+  REFERRAL
+  ASSIGNMENT
+  FEEDBACK
+}
